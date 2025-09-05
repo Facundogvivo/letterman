@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Letterman 🎶</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="Logo.png" type="image/x-icon">
+  <meta name="theme-color" content="#ff5f6d"> <!-- degradado principal -->
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gradient-to-br from-orange-500 via-pink-600 to-purple-700 text-white min-h-screen flex flex-col justify-center items-center">
+
+  <!-- Contenedor principal -->
+  <div class="bg-white/10 backdrop-blur-lg rounded-2xl shadow-2xl p-8 w-full max-w-lg text-center">
+    
+    <!-- Header -->
+    <h1 class="text-3xl font-bold mb-4 flex items-center justify-center gap-2">
+      <span>🎶</span> Letterman
+    </h1>
+    <p class="text-gray-200 mb-6">
+      Captura un fragmento de audio y descubre la letra de la canción.
+    </p>
+
+    <!-- Botón grabar -->
+    <button id="recordBtn" 
+      class="bg-gradient-to-r from-orange-500 via-pink-600 to-purple-700 hover:opacity-90 active:scale-95 transition transform text-lg font-semibold px-6 py-3 rounded-full shadow-lg flex items-center justify-center gap-2 w-full">
+      🎤 Grabar 5 segundos
+    </button>
+
+    <!-- Estado -->
+    <p id="status" class="mt-4 text-gray-200"></p>
+
+    <!-- Progreso -->
+    <div id="progressWrapper" class="hidden mt-4">
+      <div class="w-full bg-gray-700 rounded-full h-3 overflow-hidden">
+        <div id="progressBar" class="bg-gradient-to-r from-orange-400 via-pink-500 to-purple-600 h-3 w-0 transition-all"></div>
+      </div>
+      <p id="countdown" class="mt-2 text-gray-100 font-semibold">5</p>
+    </div>
+
+    <!-- Resultados -->
+    <div id="result" class="mt-6 text-left hidden bg-black/40 rounded-xl p-4"></div>
+  </div>
+
+  <script>
+    const recordBtn = document.getElementById("recordBtn");
+    const status = document.getElementById("status");
+    const result = document.getElementById("result");
+    const progressWrapper = document.getElementById("progressWrapper");
+    const progressBar = document.getElementById("progressBar");
+    const countdown = document.getElementById("countdown");
+
+    recordBtn.addEventListener("click", async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mediaRecorder = new MediaRecorder(stream);
+        const chunks = [];
+
+        let timeLeft = 5;
+        status.textContent = "🎙️ Grabando...";
+        result.classList.add("hidden");
+        recordBtn.disabled = true;
+        recordBtn.textContent = "⏳ Grabando...";
+
+        // Mostrar progreso
+        progressWrapper.classList.remove("hidden");
+        progressBar.style.width = "0%";
+        countdown.textContent = timeLeft;
+
+        mediaRecorder.start();
+
+        const timer = setInterval(() => {
+          timeLeft--;
+          countdown.textContent = timeLeft;
+          progressBar.style.width = `${((5 - timeLeft) / 5) * 100}%`;
+          if (timeLeft <= 0) clearInterval(timer);
+        }, 1000);
+
+        mediaRecorder.ondataavailable = e => chunks.push(e.data);
+        mediaRecorder.onstop = async () => {
+          status.textContent = "⏳ Procesando...";
+          recordBtn.textContent = "🎤 Grabar 5 segundos";
+          recordBtn.disabled = false;
+          progressWrapper.classList.add("hidden");
+
+          const blob = new Blob(chunks, { type: "audio/webm" });
+          const formData = new FormData();
+          formData.append("audio", blob, "sample.webm");
+
+          const res = await fetch("process.php", {
+            method: "POST",
+            body: formData
+          });
+
+          const data = await res.json();
+          if (data.error) {
+            result.innerHTML = `<p class="text-red-400 font-semibold">${data.error}</p>`;
+          } else {
+            result.innerHTML = `
+              <h2 class="text-xl font-bold mb-2">${data.title} - ${data.artist}</h2>
+              <div class="max-h-64 overflow-y-auto text-sm whitespace-pre-wrap leading-relaxed text-gray-200">
+                ${data.lyrics || "⚠️ No se encontraron letras"}
+              </div>
+            `;
+          }
+          result.classList.remove("hidden");
+          status.textContent = "";
+        };
+
+        setTimeout(() => mediaRecorder.stop(), 5000); 
+      } catch (err) {
+        status.textContent = "❌ Error: " + err.message;
+      }
+    });
+
+    // Registrar el service worker para PWA
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("service-worker.js")
+        .then(() => console.log("✅ Service Worker registrado"))
+        .catch(err => console.error("❌ Error registrando SW:", err));
+    }
+  </script>
+</body>
+</html>
